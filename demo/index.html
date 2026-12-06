@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>NeuralApp — l'app générée par un modèle</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #f4f4f1; --fg: #1e1e28; --muted: #6b6b78; --card: #ffffff; --line: #e2e2e8; --accent: #3c78dc; --bad: #dc3c3c; --good: #3cb45a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #15161f; --fg: #e8e8ee; --muted: #9a9aa8; --card: #1e2030; --line: #2e3044; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 1000px; margin: 0 auto; padding: 28px 20px 40px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 22px; max-width: 760px; }
+  .panels { display: flex; gap: 20px; flex-wrap: wrap; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .panel h2 { font-size: 14px; margin: 0 0 2px; display: flex; align-items: center; gap: 8px; }
+  .panel p { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  canvas { display: block; width: 448px; height: 448px; image-rendering: pixelated; border-radius: 6px; cursor: pointer; background: #000; }
+  .hidden { display: none; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-top: 18px; }
+  button { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  label { font-size: 14px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 13px; color: var(--muted); }
+  .stat b { color: var(--fg); font-variant-numeric: tabular-nums; }
+  .ok { color: var(--good) !important; } .ko { color: var(--bad) !important; }
+
+  /* --- Tableau de bord d'entraînement --- */
+  .viz-root { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600; --grid: #ececf0; margin-top: 40px; }
+  @media (prefers-color-scheme: dark) {
+    .viz-root { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --grid: #2a2c40; }
+  }
+  .viz-root h2 { font-size: 18px; margin: 0 0 2px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); margin-left: 8px; }
+  .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+  .live.done::before { background: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 10px; margin: 14px 0; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+  .tile .k { font-size: 12.5px; color: var(--muted); }
+  .tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+  .tile .d { font-size: 12px; color: var(--muted); }
+  .progress { height: 4px; background: var(--grid); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--series-1); border-radius: 2px; width: 0; transition: width .4s; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px 8px; }
+  .card h3 { font-size: 14px; margin: 0; }
+  .card .note { font-size: 12.5px; color: var(--muted); margin: 0 0 6px; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart text { font: 11px -apple-system, BlinkMacSystemFont, sans-serif; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .chart text.lbl { fill: var(--fg); font-size: 11.5px; }
+  .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 2; }
+  .tip .h { color: var(--muted); margin-bottom: 2px; }
+  .tip .r { display: flex; align-items: center; gap: 6px; }
+  .tip .r i { width: 12px; height: 2px; border-radius: 1px; display: inline-block; }
+  .tip .r b { font-variant-numeric: tabular-nums; min-width: 46px; }
+  .tip .r span { color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; padding: 4px 0 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+  .empty { color: var(--muted); font-size: 13px; padding: 40px 0; text-align: center; }
+  details { margin-top: 12px; font-size: 13px; }
+  summary { cursor: pointer; color: var(--muted); }
+  table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 4px 12px; text-align: right; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+</style>
+</head>
+<body>
+<main>
+  <h1>NeuralApp</h1>
+  <p class="sub">À gauche, chaque image est <b>générée par le réseau de neurones</b> à partir de sa propre image précédente et de ta souris : aucun code applicatif. À droite, la vraie app codée à la main, qui reçoit les mêmes actions. Survole et clique sur l'une ou l'autre.</p>
+
+  <div class="panels">
+    <div class="panel">
+      <h2><span class="dot" style="background: var(--accent)"></span>App neurale (modèle)</h2>
+      <p>frame<sub>t+1</sub> = modèle(frame<sub>t</sub>, souris)</p>
+      <canvas id="neural" width="64" height="64"></canvas>
+    </div>
+    <div class="panel" id="realPanel">
+      <h2><span class="dot" style="background: var(--muted)"></span>App réelle (code)</h2>
+      <p>vérité terrain, pour comparer</p>
+      <canvas id="real" width="64" height="64"></canvas>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="reset">Réinitialiser</button>
+    <button id="sync">Resynchroniser l'app neurale</button>
+    <label><input type="checkbox" id="showReal" checked> Afficher la vraie app</label>
+    <label><input type="checkbox" id="showDiff"> Surligner les différences</label>
+  </div>
+
+  <div class="stats">
+    <div class="stat">Checkpoint : <b id="sStep">–</b></div>
+    <div class="stat">Pixels différents : <b id="sDiff">–</b></div>
+    <div class="stat">Latence modèle : <b id="sLat">–</b></div>
+    <div class="stat">Actions : <b id="sN">0</b></div>
+  </div>
+
+  <section class="viz-root">
+    <h2>Entraînement <span class="live" id="live">en direct</span></h2>
+    <p class="sub" style="margin-bottom:0">Lu depuis <code>runs/</code> toutes les 5 secondes. Le modèle s'évalue tous les 1000 steps sur des exemples jamais vus.</p>
+
+    <div class="tiles">
+      <div class="tile"><div class="k">Progression</div><div class="v" id="tStep">–</div><div class="d" id="tStepD">&nbsp;</div><div class="progress"><div id="tProg"></div></div></div>
+      <div class="tile"><div class="k">Loss</div><div class="v" id="tLoss">–</div><div class="d" id="tLossD">&nbsp;</div></div>
+      <div class="tile"><div class="k">Frames parfaites</div><div class="v" id="tExact">–</div><div class="d">au pixel près, 1 step</div></div>
+      <div class="tile"><div class="k">Rollout sans erreur</div><div class="v" id="tRoll">–</div><div class="d">steps sur 60</div></div>
+      <div class="tile"><div class="k">Temps restant</div><div class="v" id="tEta">–</div><div class="d" id="tSpeed">&nbsp;</div></div>
+    </div>
+
+    <div class="charts">
+      <div class="card">
+        <h3>Loss d'entraînement</h3>
+        <p class="note">Cross-entropie par pixel, moyenne sur 200 steps, échelle log</p>
+        <div class="chart" id="chartLoss"></div>
+      </div>
+      <div class="card">
+        <h3>Précision sur la validation</h3>
+        <p class="note">En % ; plus haut = mieux</p>
+        <div class="legend" id="legendAcc"></div>
+        <div class="chart" id="chartAcc"></div>
+      </div>
+    </div>
+
+    <details>
+      <summary>Voir le tableau des évaluations</summary>
+      <table id="evalTable"></table>
+    </details>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const cvN = $("neural"), cvR = $("real");
+let palette = [], size = 64, last = null;
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opts);
+  return r.json();
+}
+
+function decode(b64) {
+  const s = atob(b64), a = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+  return a;
+}
+
+function paint(canvas, px, other, highlight) {
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(size, size);
+  for (let i = 0; i < px.length; i++) {
+    let [r, g, b] = palette[px[i]] || [255, 0, 255];
+    if (highlight && px[i] !== other[i]) { r = 255; g = 0; b = 90; }
+    img.data.set([r, g, b, 255], i * 4);
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function show(d) {
+  last = d;
+  const n = decode(d.neural), r = decode(d.real);
+  paint(cvN, n, r, $("showDiff").checked);
+  paint(cvR, r, n, false);
+  $("sStep").textContent = d.model_step == null ? "aucun (pas encore entraîné)" : "step " + d.model_step;
+  $("sDiff").textContent = d.diff_px;
+  $("sDiff").className = d.diff_px === 0 ? "ok" : "ko";
+  $("sLat").textContent = d.latency_ms + " ms";
+  $("sN").textContent = d.n_steps;
+}
+
+// File d'événements : les déplacements consécutifs sont fusionnés, les clics jamais perdus.
+const queue = [];
+let busy = false, lastPx = "";
+function enqueue(ev) {
+  const tail = queue[queue.length - 1];
+  if (!ev.click && tail && !tail.click) queue[queue.length - 1] = ev; else queue.push(ev);
+  pump();
+}
+async function pump() {
+  if (busy || !queue.length) return;
+  busy = true;
+  const ev = queue.shift();
+  try { show(await api("/api/step", ev)); } finally { busy = false; pump(); }
+}
+
+function toPx(e, canvas) {
+  const b = canvas.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(size - 1, Math.floor((e.clientX - b.left) / b.width * size))),
+    y: Math.max(0, Math.min(size - 1, Math.floor((e.clientY - b.top) / b.height * size))),
+  };
+}
+for (const cv of [cvN, cvR]) {
+  cv.addEventListener("mousemove", (e) => {
+    const p = toPx(e, cv), key = p.x + "," + p.y;
+    if (key === lastPx) return;
+    lastPx = key;
+    enqueue({ ...p, click: 0 });
+  });
+  cv.addEventListener("mousedown", (e) => { e.preventDefault(); enqueue({ ...toPx(e, cv), click: 1 }); });
+}
+
+$("reset").onclick = async () => { queue.length = 0; show(await api("/api/reset", {})); };
+$("sync").onclick = async () => { show(await api("/api/sync", {})); };
+$("showReal").onchange = (e) => $("realPanel").classList.toggle("hidden", !e.target.checked);
+$("showDiff").onchange = () => last && show(last);
+
+api("/api/init").then((d) => { palette = d.palette; size = d.size; show(d); });
+
+// ---------------------------------------------------------------------------
+// Tableau de bord d'entraînement
+// ---------------------------------------------------------------------------
+const NS = "http://www.w3.org/2000/svg";
+const fr = (v, d = 1) => v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v, d = 1) => fr(v * 100, d) + " %";
+const kStep = (x) => (x >= 1000 ? fr(x / 1000, x % 1000 ? 1 : 0) + "k" : String(x));
+
+function svgEl(tag, attrs = {}, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (typeof v === "string" && v.startsWith("var(")) e.style.setProperty(k, v); else e.setAttribute(k, v);
+  }
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+const ACC_SERIES = [
+  { key: "px_acc", name: "Pixels", full: "Pixels justes (tous)", color: "var(--series-1)" },
+  { key: "changed_px_acc", name: "Pixels modifiés", full: "Pixels justes parmi ceux qui changent", color: "var(--series-2)" },
+  { key: "exact_frames", name: "Frames exactes", full: "Frames identiques au pixel près", color: "var(--series-3)" },
+  { key: "rollout_exact_frames", name: "Rollout exact", full: "Frames exactes en rollout (boucle fermée)", color: "var(--series-4)" },
+];
+
+function lineChart(el, o) {
+  el.replaceChildren();
+  if (!o.series.some((se) => se.points.length)) {
+    const e = document.createElement("div"); e.className = "empty"; e.textContent = o.empty; el.append(e); return;
+  }
+  const W = el.clientWidth || 440, H = 230;
+  const m = { l: 42, r: o.labels ? 108 : 14, t: 10, b: 24 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const X = (x) => m.l + (x / o.xMax) * iw;
+  const tf = o.log ? Math.log10 : (v) => v;
+  const lo = tf(o.yMin), hi = tf(o.yMax);
+  const Y = (y) => m.t + (1 - (tf(Math.min(o.yMax, Math.max(y, o.yMin))) - lo) / (hi - lo)) * ih;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+
+  for (const t of o.yTicks) {
+    svg.append(svgEl("line", { x1: m.l, x2: m.l + iw, y1: Y(t), y2: Y(t), stroke: "var(--grid)", "stroke-width": 1 }));
+    svg.append(svgEl("text", { x: m.l - 6, y: Y(t) + 3.5, "text-anchor": "end" }, o.fmtTick(t)));
+  }
+  const xStep = o.xMax >= 10000 ? 5000 : o.xMax >= 4000 ? 1000 : 500;
+  for (let x = 0; x <= o.xMax; x += xStep) svg.append(svgEl("text", { x: X(x), y: H - 6, "text-anchor": "middle" }, kStep(x)));
+  svg.append(svgEl("line", { x1: m.l, x2: m.l + iw, y1: m.t + ih, y2: m.t + ih, stroke: "var(--line)", "stroke-width": 1 }));
+
+  const ends = [];
+  for (const se of o.series) {
+    if (!se.points.length) continue;
+    const d = se.points.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("");
+    svg.append(svgEl("path", { d, fill: "none", stroke: se.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    const lp = se.points[se.points.length - 1];
+    svg.append(svgEl("circle", { cx: X(lp[0]), cy: Y(lp[1]), r: 4, fill: se.color, stroke: "var(--card)", "stroke-width": 2 }));
+    ends.push({ se, y: Y(lp[1]) });
+  }
+  if (o.labels) { // étiquettes directes à droite, écartées pour ne pas se chevaucher
+    ends.sort((a, b) => a.y - b.y);
+    let prev = -Infinity;
+    for (const e of ends) { e.ly = Math.max(e.y, prev + 14); prev = e.ly; }
+    const over = prev - (m.t + ih);
+    if (over > 0) for (const e of ends) e.ly -= over;
+    const lx = m.l + iw + 10;
+    for (const e of ends) {
+      svg.append(svgEl("line", { x1: lx, x2: lx + 10, y1: e.ly, y2: e.ly, stroke: e.se.color, "stroke-width": 2, "stroke-linecap": "round" }));
+      svg.append(svgEl("text", { x: lx + 15, y: e.ly + 4, class: "lbl" }, e.se.name));
+    }
+  }
+
+  // Survol : réticule aimanté au step le plus proche + infobulle avec toutes les séries
+  const hair = svgEl("line", { y1: m.t, y2: m.t + ih, stroke: "var(--muted)", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
+  const dots = svgEl("g", { visibility: "hidden" });
+  const hit = svgEl("rect", { x: m.l, y: 0, width: iw, height: m.t + ih, fill: "transparent" });
+  svg.append(hair, dots, hit);
+  el.append(svg);
+  const tip = document.createElement("div"); tip.className = "tip"; el.append(tip);
+  const xs = [...new Set(o.series.flatMap((se) => se.points.map((p) => p[0])))].sort((a, b) => a - b);
+
+  hit.addEventListener("pointermove", (ev) => {
+    const b = svg.getBoundingClientRect(), k = b.width / W;
+    const px = (ev.clientX - b.left) / k;
+    let best = xs[0];
+    for (const x of xs) if (Math.abs(X(x) - px) < Math.abs(X(best) - px)) best = x;
+    hair.setAttribute("x1", X(best)); hair.setAttribute("x2", X(best)); hair.setAttribute("visibility", "visible");
+    dots.replaceChildren(); dots.setAttribute("visibility", "visible");
+    tip.replaceChildren();
+    const h = document.createElement("div"); h.className = "h"; h.textContent = "Step " + best.toLocaleString("fr-FR"); tip.append(h);
+    for (const se of o.series) {
+      const p = se.points.find((q) => q[0] === best);
+      if (!p) continue;
+      dots.append(svgEl("circle", { cx: X(p[0]), cy: Y(p[1]), r: 4, fill: se.color, stroke: "var(--card)", "stroke-width": 2 }));
+      const r = document.createElement("div"); r.className = "r";
+      const i = document.createElement("i"); i.style.background = se.color;
+      const v = document.createElement("b"); v.textContent = o.fmtVal(p[1]);
+      const n = document.createElement("span"); n.textContent = se.name;
+      r.append(i, v, n); tip.append(r);
+    }
+    tip.style.display = "block";
+    const tx = X(best) * k;
+    tip.style.left = (tx + 14 + tip.offsetWidth > b.width ? tx - 14 - tip.offsetWidth : tx + 14) + "px";
+    tip.style.top = "6px";
+  });
+  hit.addEventListener("pointerleave", () => {
+    hair.setAttribute("visibility", "hidden"); dots.setAttribute("visibility", "hidden"); tip.style.display = "none";
+  });
+}
+
+function logTicks(min, max) {
+  const lo = Math.floor(Math.log10(min)), hi = Math.ceil(Math.log10(max)), ticks = [];
+  for (let e = lo; e <= hi; e++) for (const mul of hi - lo <= 2 ? [1, 2, 5] : [1]) {
+    const t = mul * 10 ** e;
+    if (t >= 10 ** lo && t <= 10 ** hi) ticks.push(t);
+  }
+  return { ticks, yMin: 10 ** lo, yMax: 10 ** hi };
+}
+
+// Légende : noms complets des séries (les étiquettes directes du graphique en sont la version courte)
+for (const se of ACC_SERIES) {
+  const sp = document.createElement("span"), i = document.createElement("i");
+  i.style.background = se.color;
+  sp.append(i, document.createTextNode(se.full));
+  $("legendAcc").append(sp);
+}
+
+let metrics = null, metricsSig = "";
+function drawCharts() {
+  const d = metrics;
+  if (!d) return;
+  const xMax = d.total_steps || Math.max(1000, ...d.loss.map((p) => p[0]));
+  const losses = d.loss.map((p) => p[1]);
+  const lt = losses.length ? logTicks(Math.min(...losses), Math.max(...losses)) : { ticks: [], yMin: 0.01, yMax: 1 };
+  lineChart($("chartLoss"), {
+    series: [{ name: "Loss", color: "var(--series-1)", points: d.loss }],
+    xMax, log: true, yMin: lt.yMin, yMax: lt.yMax, yTicks: lt.ticks,
+    fmtTick: (t) => t.toLocaleString("fr-FR", { maximumSignificantDigits: 2 }),
+    fmtVal: (v) => fr(v, 4), empty: "En attente des premiers steps…",
+  });
+  lineChart($("chartAcc"), {
+    series: ACC_SERIES.map((se) => ({ ...se, points: d.evals.map((r) => [r.step, r[se.key]]) })),
+    xMax, yMin: 0, yMax: 1, yTicks: [0, 0.25, 0.5, 0.75, 1], labels: true,
+    fmtTick: (t) => pct(t, 0), fmtVal: (v) => pct(v), empty: "Première évaluation au step 1000…",
+  });
+}
+
+function updateTiles(d) {
+  const last = d.loss[d.loss.length - 1], ev = d.evals[d.evals.length - 1];
+  const step = Math.max(last ? last[0] : 0, ev ? ev.step : 0);
+  $("tStep").textContent = step ? step.toLocaleString("fr-FR") : "–";
+  $("tStepD").textContent = d.total_steps ? `sur ${d.total_steps.toLocaleString("fr-FR")} steps` : "\u00a0";
+  $("tProg").style.width = d.total_steps ? (100 * step / d.total_steps) + "%" : "0";
+  $("tLoss").textContent = last ? fr(last[1], 4) : "–";
+  $("tLossD").textContent = last && d.loss.length > 1 ? `÷ ${fr(d.loss[0][1] / last[1], 0)} au total` : " ";
+  $("tExact").textContent = ev ? pct(ev.exact_frames) : "–";
+  $("tRoll").textContent = ev ? fr(ev.rollout_steps_before_error, 1) : "–";
+  $("tEta").textContent = d.done ? "terminé" : d.eta_min != null ? `${Math.round(d.eta_min)} min` : "–";
+  $("tSpeed").textContent = d.it_s ? `${fr(d.it_s, 1)} steps/s` : " ";
+  $("live").textContent = d.done ? "terminé" : "en direct";
+  $("live").classList.toggle("done", d.done);
+
+  const table = $("evalTable");
+  table.replaceChildren();
+  const cols = [["Step", (r) => r.step.toLocaleString("fr-FR")], ["Loss", (r) => fr(r.loss, 4)],
+    ...ACC_SERIES.map((se) => [se.full, (r) => pct(r[se.key])]),
+    ["Steps sans erreur (rollout)", (r) => fr(r.rollout_steps_before_error, 1)]];
+  const hr = table.insertRow();
+  for (const [name] of cols) { const th = document.createElement("th"); th.textContent = name; hr.append(th); }
+  for (const r of [...d.evals].reverse()) {
+    const tr = table.insertRow();
+    for (const [, f] of cols) tr.insertCell().textContent = f(r);
+  }
+}
+
+async function refreshMetrics() {
+  let d;
+  try { d = await api("/api/metrics"); } catch { return; }
+  metrics = d;
+  updateTiles(d);
+  const sig = JSON.stringify([d.loss.length, d.evals.length, d.total_steps]);
+  if (sig !== metricsSig) { metricsSig = sig; drawCharts(); }
+}
+refreshMetrics();
+setInterval(refreshMetrics, 5000);
+window.addEventListener("resize", drawCharts);
+</script>
+</body>
+</html>

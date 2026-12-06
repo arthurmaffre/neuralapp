@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.venv
+
+# Artefacts d'entraînement (les poids sont publiés dans les releases GitHub)
+checkpoints/
+runs/
+runs_ft/
+
+# Sorties générées localement (les visuels du README sont dans docs/)
+outputs/
+
+# Config locale de Claude Code
+.claude/
